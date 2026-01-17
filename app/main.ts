@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as zlib from "node:zlib";
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -14,6 +15,25 @@ switch (command) {
     fs.mkdirSync(".git/refs", { recursive: true });
     fs.writeFileSync(".git/HEAD", "ref: refs/heads/main\n");
     console.log("Initialized git directory");
+    break;
+  case "cat-file":
+    const hash = args[2];
+    const directory = hash.slice(0, 2);
+    const fileName = hash.slice(2);
+    const path = ".git/objects/" + directory + "/" + fileName;
+    const fileContents = new Uint8Array(fs.readFileSync(path));
+    const uncompressedContents = new Uint8Array(zlib.unzipSync(fileContents));
+    let indexOfNullByte = 0;
+    for (let i = 0; i < uncompressedContents.length; i++) {
+      if (uncompressedContents[i] === 0) {
+        indexOfNullByte = i;
+        break;
+      }
+    }
+    const content = Buffer.from(
+      uncompressedContents.slice(indexOfNullByte + 1)
+    ).toString("utf-8");
+    process.stdout.write(content);
     break;
   default:
     throw new Error(`Unknown command ${command}`);
