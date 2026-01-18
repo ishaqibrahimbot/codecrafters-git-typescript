@@ -1,6 +1,9 @@
 import * as fs from "fs";
 import * as zlib from "node:zlib";
 
+import crypto from "node:crypto";
+import { buffer } from "node:stream/consumers";
+
 const args = process.argv.slice(2);
 const command = args[0];
 
@@ -16,7 +19,7 @@ switch (command) {
     fs.writeFileSync(".git/HEAD", "ref: refs/heads/main\n");
     console.log("Initialized git directory");
     break;
-  case "cat-file":
+  case "cat-file": {
     const hash = args[2];
     const directory = hash.slice(0, 2);
     const fileName = hash.slice(2);
@@ -35,6 +38,28 @@ switch (command) {
     ).toString("utf-8");
     process.stdout.write(content);
     break;
+  }
+  case "hash-object": {
+    const path = args[2];
+    const flag = args[1];
+    const fileContents = new Uint8Array(fs.readFileSync(path));
+    const fileSize = fileContents.length;
+    const header = `blob ${fileSize}\0`;
+    const blob = header + Buffer.from(fileContents).toString("utf-8");
+    const hash = crypto.createHash("sha1");
+    hash.update(blob);
+    const hexHash = hash.digest("hex");
+    process.stdout.write(hexHash);
+    if (flag === "-w") {
+      const compressedBlob = Bun.deflateSync(new Uint8Array(Buffer.from(blob)));
+      fs.mkdirSync(`.git/objects/${hexHash.slice(0, 2)}`, { recursive: true });
+      fs.writeFileSync(
+        `.git/objects/${hexHash.slice(0, 2)}/${hexHash.slice(2)}`,
+        compressedBlob
+      );
+    }
+    break;
+  }
   default:
     throw new Error(`Unknown command ${command}`);
 }
